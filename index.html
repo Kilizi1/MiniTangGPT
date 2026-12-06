@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>唐诗微 GPT · 从零训练离线诗笺</title>
+<style>
+  :root {
+    --bg: #f6f1e7;
+    --paper: #fcf9f2;
+    --ink: #241f1c;
+    --ink-soft: #6b6158;
+    --accent: #a63429;
+    --accent-soft: #efe0dc;
+    --border: #dfd5c5;
+    --ok: #2d6a4f;
+    --bar: #c4573b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Serif SC", serif;
+    line-height: 1.65;
+  }
+  .wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 24px 18px 42px;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1.5px solid var(--border);
+    padding-bottom: 14px;
+    margin-bottom: 20px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 24px;
+    font-family: "KaiTi", "STKaiti", "Songti SC", serif;
+    letter-spacing: 2px;
+  }
+  .seal {
+    display: inline-block;
+    background: var(--accent);
+    color: #fff;
+    font-size: 12px;
+    padding: 2px 7px;
+    border-radius: 3px;
+    vertical-align: middle;
+    margin-left: 8px;
+    font-family: "Microsoft YaHei", sans-serif;
+    letter-spacing: 0.5px;
+  }
+  .meta-line {
+    font-size: 12.5px;
+    color: var(--ink-soft);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 330px 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 820px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+    box-shadow: 0 2px 10px rgba(36,31,28,0.04);
+  }
+  .field { margin-bottom: 14px; }
+  .field label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    margin-bottom: 6px;
+  }
+  .form-pills {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .pill {
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--ink);
+    padding: 7px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13.5px;
+    transition: all 0.15s;
+  }
+  .pill.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  input[type="text"] {
+    width: 100%;
+    padding: 8px 11px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--ink);
+    font-size: 14px;
+    outline: none;
+  }
+  input[type="text"]:focus { border-color: var(--accent); }
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .chip {
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: #f3ece0;
+    color: var(--ink-soft);
+    cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .slider-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+  }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .btn-row { display: flex; gap: 8px; margin-top: 14px; }
+  button.primary {
+    flex: 1;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    padding: 10px 14px;
+    border-radius: 7px;
+    font-size: 14.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.primary:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.secondary {
+    background: #fff;
+    color: var(--ink);
+    border: 1px solid var(--border);
+    padding: 10px 12px;
+    border-radius: 7px;
+    font-size: 13.5px;
+    cursor: pointer;
+  }
+  .poem-stage {
+    min-height: 220px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 26px 20px;
+    background: linear-gradient(180deg, #fdfbf6 0%, #f8f2e6 100%);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    position: relative;
+  }
+  .poem-title {
+    font-family: "KaiTi", "STKaiti", "Songti SC", serif;
+    font-size: 22px;
+    letter-spacing: 3px;
+    margin-bottom: 14px;
+    color: var(--ink);
+  }
+  .poem-body {
+    font-family: "KaiTi", "STKaiti", "Songti SC", serif;
+    font-size: 26px;
+    line-height: 1.9;
+    letter-spacing: 3px;
+    text-align: center;
+    white-space: pre-wrap;
+    min-height: 90px;
+  }
+  .tok-span {
+    display: inline-block;
+    cursor: pointer;
+    border-radius: 4px;
+    padding: 0 1px;
+    transition: background 0.12s;
+  }
+  .tok-span:hover, .tok-span.selected { background: var(--accent-soft); }
+  .tok-span.forced { color: var(--accent); font-weight: 700; }
+  .status-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .badge.ok { background: #e1f3e8; color: var(--ok); }
+  .badge.warn { background: #fbe9e7; color: var(--accent); }
+  .xray-box {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px dashed var(--border);
+  }
+  .xray-head {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .prob-row {
+    display: grid;
+    grid-template-columns: 36px 1fr 56px;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+    font-size: 13.5px;
+  }
+  .prob-char {
+    font-family: "KaiTi", "STKaiti", serif;
+    font-size: 18px;
+    text-align: center;
+    background: #f3ece0;
+    border-radius: 4px;
+    padding: 1px 0;
+  }
+  .prob-track {
+    height: 11px;
+    background: #ece4d6;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .prob-fill {
+    height: 100%;
+    background: var(--bar);
+    border-radius: 6px;
+  }
+  .prob-pct { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+  .history-box { margin-top: 16px; }
+  .history-item {
+    border-top: 1px solid var(--border);
+    padding: 10px 0;
+    font-size: 13.5px;
+    cursor: pointer;
+  }
+  .history-item:hover { background: #f8f3ea; }
+  .hist-meta { font-size: 12px; color: var(--ink-soft); margin-bottom: 3px; }
+  .hist-text { font-family: "KaiTi", "STKaiti", serif; font-size: 16px; white-space: pre-wrap; }
+  .hint { font-size: 12px; color: var(--ink-soft); margin-top: 4px; }
+  .draft-pills {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+  .arena-box {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px dashed var(--border);
+  }
+  .arena-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-top: 8px;
+  }
+  @media (max-width: 680px) {
+    .arena-list { grid-template-columns: 1fr; }
+  }
+  .arena-card {
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 10px 12px;
+    background: #fff;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .arena-card:hover { border-color: var(--accent); }
+  .arena-card.winner {
+    border-color: var(--ok);
+    background: #f3faf5;
+  }
+  .arena-card.viewing {
+    box-shadow: 0 0 0 2px rgba(166,52,41,0.22);
+  }
+  .arena-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--ink-soft);
+    margin-bottom: 5px;
+  }
+  .arena-score { font-weight: 700; color: var(--ink); }
+  .arena-tags { font-size: 11.5px; color: var(--ink-soft); margin-bottom: 5px; }
+  .arena-text {
+    font-family: "KaiTi", "STKaiti", serif;
+    font-size: 15.5px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>唐诗微 GPT<span class="seal">100% 从零训练</span></h1>
+      <div class="meta-line" id="modelInfo">正在加载本地 INT8 模型权重…</div>
+    </div>
+    <div class="meta-line">纯离线 · 零服务器 · 手写 RoPE + GQA + SwiGLU 推理引擎 · Kilizi1 &amp; Gemini (MIT)</div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <div class="field">
+        <label>诗体格律</label>
+        <div class="form-pills" id="formPills">
+          <button class="pill" data-form="<五绝>">五言绝句</button>
+          <button class="pill active" data-form="<七绝>">七言绝句</button>
+          <button class="pill" data-form="<五律>">五言律诗</button>
+          <button class="pill" data-form="<七律>">七言律诗</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="titleInput">诗题</label>
+        <input type="text" id="titleInput" value="秋夜" maxlength="10" placeholder="输入诗题，如：秋夜、江南、登楼">
+        <div class="presets" id="titlePresets">
+          <span class="chip">秋夜</span>
+          <span class="chip">江南</span>
+          <span class="chip">登楼</span>
+          <span class="chip">听雨</span>
+          <span class="chip">雪夜</span>
+          <span class="chip">送别</span>
+          <span class="chip">山居</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="acrosticInput">藏头字（可选，按句首依次嵌入）</label>
+        <input type="text" id="acrosticInput" maxlength="8" placeholder="留空自由发挥；例如填：春夏秋冬">
+        <div class="hint">绝句最多嵌 4 字，律诗最多嵌 8 字，红字标出嵌入位。</div>
+      </div>
+
+      <div class="field">
+        <label for="prefixInput">起首续写（可选）</label>
+        <input type="text" id="prefixInput" maxlength="20" placeholder="例如：明月松间">
+      </div>
+
+      <div class="field">
+        <div class="slider-row"><span>温度（创造力 Temperature）</span><strong id="tempVal">0.75</strong></div>
+        <input type="range" id="tempSlider" min="0" max="1.2" step="0.05" value="0.75">
+      </div>
+
+      <div class="field">
+        <div class="slider-row"><span>候选池（Top-K）</span><strong id="topkVal">30</strong></div>
+        <input type="range" id="topkSlider" min="5" max="80" step="5" value="30">
+      </div>
+
+      <div class="field">
+        <label>多路草稿筛查（Best-of-N）</label>
+        <div class="draft-pills" id="draftPills">
+          <button class="pill" data-n="1">单路</button>
+          <button class="pill" data-n="4">4 路</button>
+          <button class="pill active" data-n="6">6 路</button>
+          <button class="pill" data-n="8">8 路</button>
+        </div>
+        <div class="hint">单路秒出；6 路约 1.2–2 秒，自动淘汰口吃叠字与重字草稿。</div>
+      </div>
+
+      <div class="btn-row">
+        <button class="primary" id="genBtn" disabled>提笔作诗</button>
+        <button class="secondary" id="copyBtn">复制</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="poem-stage">
+        <div class="poem-title" id="poemTitle">《秋夜》</div>
+        <div class="poem-body" id="poemBody">点击左侧「提笔作诗」，本机浏览器将直接运行你从零训练的 557 万参数神经网络逐字生成。</div>
+      </div>
+
+      <div class="status-bar">
+        <span id="statusText">等待生成</span>
+        <span id="meterBadge"></span>
+      </div>
+
+      <div class="xray-box">
+        <div class="xray-head">
+          <span id="xrayTitle">实时神经概率透视（点击上方任意一字回看当时 Top-5 候选）</span>
+          <span id="xraySub"></span>
+        </div>
+        <div id="xrayBars"></div>
+      </div>
+
+      <div class="arena-box" id="arenaBox" style="display:none;">
+        <div class="xray-head">
+          <span id="arenaTitle">多路草稿筛查擂台（按综合得分排序，点击任意草稿可切换上台查看）</span>
+          <span id="arenaSub"></span>
+        </div>
+        <div class="arena-list" id="arenaList"></div>
+      </div>
+
+      <div class="history-box" id="historyBox" style="display:none;">
+        <div class="xray-head"><span>本次生成记录</span></div>
+        <div id="historyList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="model_weights.js"></script>
+<script src="engine.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  let model = null;
+  let currentForm = "<七绝>";
+  let currentBestOfN = 6;
+  let running = false;
+  let lastTrace = [];
+  let lastPlainText = "";
+  const history = [];
+
+  function checkMeter(form, text) {
+    const expClauses = (form === "<五绝>" || form === "<七绝>") ? 4 : 8;
+    const expLen = (form === "<五绝>" || form === "<五律>") ? 5 : 7;
+    const clauses = text.split(/[，。？！\n]/).map(s => s.trim()).filter(Boolean);
+    if (clauses.length !== expClauses) return false;
+    return clauses.every(c => c.length === expLen && /^[\u4e00-\u9fff]+$/.test(c));
+  }
+
+  function renderXray(item, idx) {
+    if (!item) return;
+    $("xrayTitle").textContent = `第 ${idx + 1} 字「${item.char === "\n" ? "↵换行" : item.char}」脑内 Top-5 候选概率${item.forced ? "（藏头指定）" : ""}`;
+    $("xrayBars").innerHTML = item.top5.map((c) => {
+      const pct = (c.prob * 100).toFixed(1);
+      const label = c.char === "\n" ? "↵" : (c.char === "<EOS>" ? "止" : c.char);
+      return `<div class="prob-row">
+        <div class="prob-char">${label}</div>
+        <div class="prob-track"><div class="prob-fill" style="width:${Math.min(100, c.prob * 100)}%"></div></div>
+        <div class="prob-pct">${pct}%</div>
+      </div>`;
+    }).join("");
+  }
+
+  function renderPoemFromTrace(title, prefixBody, trace) {
+    $("poemTitle").textContent = `《${title || "无题"}》`;
+    const body = $("poemBody");
+    body.innerHTML = "";
+    if (prefixBody) {
+      const pre = document.createElement("span");
+      pre.textContent = prefixBody;
+      pre.style.color = "#6b6158";
+      body.appendChild(pre);
+    }
+    trace.forEach((item, i) => {
+      if (item.char === "\n") {
+        body.appendChild(document.createTextNode("\n"));
+        return;
+      }
+      const sp = document.createElement("span");
+      sp.className = "tok-span" + (item.forced ? " forced" : "");
+      sp.textContent = item.char;
+      sp.title = "点击查看该字生成时的 Top-5 概率";
+      sp.onclick = () => {
+        body.querySelectorAll(".tok-span.selected").forEach(el => el.classList.remove("selected"));
+        sp.classList.add("selected");
+        renderXray(item, i);
+      };
+      body.appendChild(sp);
+    });
+  }
+
+  function addHistory(form, title, text, meterOk, tps) {
+    history.unshift({ form, title, text, meterOk, tps });
+    if (history.length > 8) history.pop();
+    $("historyBox").style.display = "block";
+    $("historyList").innerHTML = history.map((h, i) =>
+      `<div class="history-item" data-idx="${i}">
+        <div class="hist-meta">${h.form.replace(/[<>]/g, "")} · 《${h.title}》 · ${h.meterOk ? "格律合规" : "自由变体"} · ${h.tps.toFixed(1)} tok/s</div>
+        <div class="hist-text">${h.text}</div>
+      </div>`
+    ).join("");
+  }
+
+  function renderArena(title, prefixBody, candidates) {
+    if (!candidates || candidates.length <= 1) {
+      $("arenaBox").style.display = "none";
+      return;
+    }
+    $("arenaBox").style.display = "block";
+    $("arenaSub").textContent = `共筛查 ${candidates.length} 路草稿`;
+    const list = $("arenaList");
+    list.innerHTML = "";
+    candidates.forEach((cand, idx) => {
+      const card = document.createElement("div");
+      card.className = "arena-card" + (idx === 0 ? " winner viewing" : "");
+      const rankBadge = idx === 0 ? `🏆 胜出 · 草稿 #${cand.draftIndex}` : `#${idx + 1} · 草稿 #${cand.draftIndex}`;
+      card.innerHTML = `
+        <div class="arena-head">
+          <span>${rankBadge}</span>
+          <span class="arena-score">${cand.score.total.toFixed(1)} 分</span>
+        </div>
+        <div class="arena-tags">${cand.score.tags.join(" · ")} · 字面丰富度 ${cand.score.diversityPct}%</div>
+        <div class="arena-text">${cand.text}</div>
+      `;
+      card.onclick = () => {
+        list.querySelectorAll(".arena-card.viewing").forEach(el => el.classList.remove("viewing"));
+        card.classList.add("viewing");
+        lastTrace = cand.trace;
+        lastPlainText = `《${title}》\n${cand.text}`;
+        renderPoemFromTrace(title, prefixBody, cand.trace);
+        if (cand.trace.length > 0) renderXray(cand.trace[0], 0);
+        $("meterBadge").innerHTML = cand.score.meterOk
+          ? `<span class="badge ok">✓ ${currentForm.replace(/[<>]/g, "")} · 格律合规 (${cand.score.total.toFixed(1)}分)</span>`
+          : `<span class="badge warn">自由变体 (${cand.score.total.toFixed(1)}分)</span>`;
+      };
+      list.appendChild(card);
+    });
+  }
+
+  async function generateStreaming() {
+    if (!model || running) return;
+    running = true;
+    $("genBtn").disabled = true;
+    $("genBtn").textContent = currentBestOfN > 1 ? `筛查 ${currentBestOfN} 路中…` : "作诗中…";
+    $("meterBadge").innerHTML = "";
+
+    const title = ($("titleInput").value || "无题").trim();
+    const acrostic = ($("acrosticInput").value || "").replace(/[^\u4e00-\u9fff]/g, "");
+    const prefixBody = ($("prefixInput").value || "").trim();
+    const temp = parseFloat($("tempSlider").value);
+    const topK = parseInt($("topkSlider").value, 10);
+    const maxNew = (currentForm === "<五绝>" || currentForm === "<七绝>") ? 40 : 76;
+    const effectiveN = temp <= 0.0 ? 1 : currentBestOfN;
+
+    const promptIds = model.encodePrompt(currentForm, title, prefixBody);
+    model.resetCache();
+    $("poemTitle").textContent = `《${title}》`;
+    $("poemBody").textContent = prefixBody;
+    $("statusText").textContent = "正在编码诗题…";
+
+    const t0 = performance.now();
+    let logits = null;
+    for (let i = 0; i < promptIds.length; i++) {
+      logits = model.forwardStep(promptIds[i], i === promptIds.length - 1);
+    }
+
+    const eosId = model.stoi["<EOS>"];
+    const baseSeed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
+
+    if (effectiveN === 1) {
+      $("arenaBox").style.display = "none";
+      const trace = [];
+      let text = prefixBody;
+      let clauseIdx = 0;
+      let atClauseStart = prefixBody.length === 0;
+      let seed = baseSeed;
+      const rng = () => {
+        seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+        return (seed >>> 0) / 4294967296.0;
+      };
+
+      const tGen0 = performance.now();
+      for (let step = 0; step < maxNew; step++) {
+        if (model.pos >= model.cfg.max_seq_len) break;
+        const top5 = model.getTopKProbs(logits, 5, temp > 0 ? temp : 1.0);
+        let nextId;
+        let forced = false;
+        if (atClauseStart && clauseIdx < acrostic.length) {
+          const ch = acrostic[clauseIdx];
+          if (model.stoi[ch] !== undefined) {
+            nextId = model.stoi[ch];
+            forced = true;
+          } else {
+            nextId = model.sampleNext(logits, temp, topK, rng);
+          }
+          clauseIdx++;
+        } else {
+          nextId = model.sampleNext(logits, temp, topK, rng);
+        }
+        if (nextId === eosId) break;
+        const ch = model.itos[nextId];
+        const logProb = model.computeTokenLogProb(logits, nextId);
+        text += ch;
+        trace.push({ char: ch, id: nextId, forced, logProb, top5 });
+        renderPoemFromTrace(title, prefixBody, trace);
+        renderXray(trace[trace.length - 1], trace.length - 1);
+        atClauseStart = (ch === "，" || ch === "\n");
+
+        await new Promise((r) => setTimeout(r, 0));
+        logits = model.forwardStep(nextId, true);
+      }
+
+      const dtSec = Math.max(0.001, (performance.now() - tGen0) / 1000);
+      const totalSec = (performance.now() - t0) / 1000;
+      const tps = trace.length / dtSec;
+      const score = MiniTangEngine.scorePoemDraft(currentForm, text, trace);
+      lastTrace = trace;
+      lastPlainText = `《${title}》\n${text}`;
+
+      $("statusText").textContent = `单路生成 ${trace.length} 字 · 耗时 ${totalSec.toFixed(2)}s · ${tps.toFixed(1)} tok/s · 得分 ${score.total.toFixed(1)}`;
+      $("meterBadge").innerHTML = score.meterOk
+        ? `<span class="badge ok">✓ ${currentForm.replace(/[<>]/g, "")} · 格律合规</span>`
+        : `<span class="badge warn">自由变体</span>`;
+      addHistory(currentForm, title, text, score.meterOk, tps);
+    } else {
+      // Multi-path Best-of-N with KV-cache prefix snapshot reuse
+      const snap = model.snapshotPrefix();
+      const candidates = [];
+      let totalToks = 0;
+      const tGen0 = performance.now();
+
+      for (let d = 0; d < effectiveN; d++) {
+        $("statusText").textContent = `多路并行草稿筛查中：第 ${d + 1} / ${effectiveN} 路…`;
+        await new Promise((r) => setTimeout(r, 0));
+
+        logits = model.restorePrefix(snap);
+        let seed = (baseSeed + d * 2654435761) >>> 0;
+        const rng = () => {
+          seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+          return (seed >>> 0) / 4294967296.0;
+        };
+        const trace = [];
+        let text = prefixBody;
+        let clauseIdx = 0;
+        let atClauseStart = prefixBody.length === 0;
+
+        for (let step = 0; step < maxNew; step++) {
+          if (model.pos >= model.cfg.max_seq_len) break;
+          const top5 = model.getTopKProbs(logits, 5, temp > 0 ? temp : 1.0);
+          let nextId;
+          let forced = false;
+          if (atClauseStart && clauseIdx < acrostic.length) {
+            const ch = acrostic[clauseIdx];
+            if (model.stoi[ch] !== undefined) {
+              nextId = model.stoi[ch];
+              forced = true;
+            } else {
+              nextId = model.sampleNext(logits, temp, topK, rng);
+            }
+            clauseIdx++;
+          } else {
+            nextId = model.sampleNext(logits, temp, topK, rng);
+          }
+          if (nextId === eosId) break;
+          const ch = model.itos[nextId];
+          const logProb = model.computeTokenLogProb(logits, nextId);
+          text += ch;
+          trace.push({ char: ch, id: nextId, forced, logProb, top5 });
+          atClauseStart = (ch === "，" || ch === "\n");
+          logits = model.forwardStep(nextId, true);
+        }
+        totalToks += trace.length;
+        const score = MiniTangEngine.scorePoemDraft(currentForm, text, trace);
+        candidates.push({ draftIndex: d + 1, text, trace, score });
+      }
+
+      candidates.sort((a, b) => b.score.total - a.score.total);
+      const best = candidates[0];
+      const dtSec = Math.max(0.001, (performance.now() - tGen0) / 1000);
+      const totalSec = (performance.now() - t0) / 1000;
+      const tps = totalToks / dtSec;
+
+      lastTrace = best.trace;
+      lastPlainText = `《${title}》\n${best.text}`;
+      renderPoemFromTrace(title, prefixBody, best.trace);
+      if (best.trace.length > 0) renderXray(best.trace[0], 0);
+      renderArena(title, prefixBody, candidates);
+
+      $("statusText").textContent = `${effectiveN} 路筛查完成（共算 ${totalToks} 字）· 总耗时 ${totalSec.toFixed(2)}s · ${tps.toFixed(1)} tok/s · 胜出得分 ${best.score.total.toFixed(1)}`;
+      $("meterBadge").innerHTML = best.score.meterOk
+        ? `<span class="badge ok">✓ ${currentForm.replace(/[<>]/g, "")} · 格律合规 (${best.score.tags.join(" / ")})</span>`
+        : `<span class="badge warn">自由变体</span>`;
+      addHistory(currentForm, title, best.text, best.score.meterOk, tps);
+    }
+
+    running = false;
+    $("genBtn").disabled = false;
+    $("genBtn").textContent = "提笔作诗";
+  }
+
+  // Bind UI
+  $("formPills").addEventListener("click", (e) => {
+    const btn = e.target.closest(".pill");
+    if (!btn) return;
+    $("formPills").querySelectorAll(".pill").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    currentForm = btn.dataset.form;
+  });
+  $("draftPills").addEventListener("click", (e) => {
+    const btn = e.target.closest(".pill");
+    if (!btn) return;
+    $("draftPills").querySelectorAll(".pill").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    currentBestOfN = parseInt(btn.dataset.n, 10);
+  });
+  $("titlePresets").addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (chip) $("titleInput").value = chip.textContent;
+  });
+  $("tempSlider").addEventListener("input", (e) => { $("tempVal").textContent = parseFloat(e.target.value).toFixed(2); });
+  $("topkSlider").addEventListener("input", (e) => { $("topkVal").textContent = e.target.value; });
+  $("genBtn").addEventListener("click", generateStreaming);
+  $("copyBtn").addEventListener("click", async () => {
+    if (!lastPlainText) return;
+    try {
+      await navigator.clipboard.writeText(lastPlainText);
+      $("statusText").textContent = "已复制诗文到剪贴板";
+    } catch (_) {
+      $("statusText").textContent = "请手动选中诗文复制";
+    }
+  });
+
+  // Load weights on startup
+  setTimeout(() => {
+    try {
+      if (!window.TANG_GPT_B64) {
+        $("modelInfo").textContent = "未找到 model_weights.js，请确认与 index.html 位于同一目录。";
+        return;
+      }
+      const t0 = performance.now();
+      model = MiniTangEngine.MiniTangModel.fromBase64(window.TANG_GPT_B64);
+      const ms = (performance.now() - t0).toFixed(0);
+      const c = model.cfg;
+      $("modelInfo").textContent =
+        `已就绪（加载 ${ms}ms）· ${c.n_layers}层 d=${c.d_model} H=${c.n_heads}/KV=${c.n_kv_heads} 词表=${c.vocab_size} · Per-Row INT8`;
+      $("genBtn").disabled = false;
+    } catch (err) {
+      $("modelInfo").textContent = "权重加载失败：" + err.message;
+    }
+  }, 30);
+})();
+</script>
+</body>
+</html>
